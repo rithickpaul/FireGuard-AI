@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FireGuard AI | Wildfire Decision Support</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><span class="brandmark">🔥</span><div><strong>FIREGUARD <em>AI</em></strong><small>WILDFIRE INTELLIGENCE & RESPONSE</small></div></div>
+  <div class="live"><span></span> DEMO ENVIRONMENT</div>
+</header>
+<main>
+  <section class="hero">
+    <div><p class="eyebrow">THE FIRELINE · MISSION 01</p><h1>Predict the unpredictable.<br><span>Prepare for the uncontrollable.</span></h1>
+    <p class="sub">An experimental decision-support dashboard for exploring environmental fire risk, spread scenarios and response staging.</p></div>
+    <div class="hero-stat"><small>PLATFORM STATUS</small><strong>OPERATIONAL</strong><span>Simulation mode · Not for emergency use</span></div>
+  </section>
+
+  <section class="grid">
+    <article class="panel controls">
+      <div class="panel-head"><div><p class="eyebrow">01 / ENVIRONMENT</p><h2>Live conditions</h2></div><span class="tag">INPUTS</span></div>
+      <label>Temperature <b id="tempV">32°C</b><input id="temp" type="range" min="10" max="50" value="32"></label>
+      <label>Relative humidity <b id="humV">28%</b><input id="hum" type="range" min="5" max="100" value="28"></label>
+      <label>Wind speed <b id="windV">24 km/h</b><input id="wind" type="range" min="0" max="80" value="24"></label>
+      <label>Fuel dryness <b id="dryV">75%</b><input id="dry" type="range" min="0" max="100" value="75"></label>
+      <label>Vegetation density <b id="vegV">80%</b><input id="veg" type="range" min="0" max="100" value="80"></label>
+      <button class="primary" id="riskBtn">ANALYSE FIRE RISK <span>→</span></button>
+    </article>
+
+    <article class="panel risk-panel">
+      <div class="panel-head"><div><p class="eyebrow">02 / PREDICTIVE INTELLIGENCE</p><h2>Fire risk assessment</h2></div><span class="tag">HEURISTIC MODEL</span></div>
+      <div class="risk-wrap"><div class="gauge"><div class="gauge-inner"><strong id="score">--</strong><small>/ 100</small></div></div>
+      <div><p class="muted">CURRENT RISK LEVEL</p><h2 id="level">Awaiting analysis</h2><p class="muted" id="drivers">Adjust environmental inputs and analyse.</p></div></div>
+      <div class="bar"><span id="riskbar"></span></div>
+      <p class="disclaimer">This score is a transparent demonstration heuristic, not a trained, calibrated or operational wildfire forecast.</p>
+    </article>
+  </section>
+
+  <section class="panel simulation">
+    <div class="panel-head"><div><p class="eyebrow">03 / INTELLIGENT SIMULATION</p><h2>Fire spread scenario</h2><p class="muted">Illustrative grid model · wind assumed toward the right</p></div><button class="secondary" id="simBtn">RUN SIMULATION ↗</button></div>
+    <div class="sim-layout"><div class="map-wrap"><div id="map" class="map"></div><div class="legend"><span><i class="fire"></i> Burning</span><span><i class="burnt"></i> Burned</span><span><i class="safe"></i> Unburned</span><span><i class="unit"></i> Suggested unit</span></div></div>
+    <aside class="resource-box"><p class="eyebrow">04 / RESOURCE OPTIMISATION</p><h3>Suggested staging</h3><div id="resources" class="resources"><p class="muted">Run a simulation to generate illustrative staging suggestions.</p></div></aside></div>
+    <p class="disclaimer">Simulation is simplified and must not be used to predict real fire behaviour or direct crews. Real deployments require incident-command authority and validated local data.</p>
+  </section>
+  <footer><strong>FIREGUARD AI</strong><span>Prototype for hackathon demonstration · Verify all data and assumptions.</span></footer>
+</main>
+<script src="/static/app.js"></script>
+</body></html>
