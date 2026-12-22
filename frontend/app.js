@@ -1,46 +1,25 @@
 const $ = id => document.getElementById(id);
 const sliders = ["temp","hum","wind","dry","veg"];
-const labels = {temp:v=>v+"°C",hum:v=>v+"%",wind:v=>v+" km/h",dry:v=>v+"%",veg:v=>v+"%"};
-sliders.forEach(id => $(id).addEventListener("input", () => $(id+"V").textContent = labels[id]($(id).value)));
-function conditions(){return {
- temperature_c:+$("temp").value, humidity_pct:+$("hum").value,
- wind_kmh:+$("wind").value, dryness:+$("dry").value/100,
- vegetation:+$("veg").value/100
-};}
-async function post(url,data){
- const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)});
- if(!r.ok) throw new Error("API error "+r.status);
- return r.json();
-}
-$("riskBtn").onclick=async()=>{
- $("riskBtn").textContent="ANALYSING...";
- try{
-  const d=await post("/api/risk",conditions());
-  $("score").textContent=d.risk_score;
-  $("level").textContent=d.risk_level+" risk";
-  $("drivers").textContent="Main drivers: "+d.main_drivers.join(", ");
-  $("riskbar").style.width=d.risk_score+"%";
-  $("riskbar").style.background=d.color==="red"?"#ff543f":d.color==="orange"?"#ff923f":d.color==="yellow"?"#ffc45c":"#65d6a3";
-  document.querySelector(".gauge").style.background=`conic-gradient(${ $("riskbar").style.background} ${d.risk_score*3.6}deg,#293846 0deg)`;
- }catch(e){alert("Could not reach backend. Is the server running?");}
- $("riskBtn").innerHTML='ANALYSE FIRE RISK <span>→</span>';
-};
-$("simBtn").onclick=async()=>{
- $("simBtn").textContent="SIMULATING...";
- try{
-  const d=await post("/api/simulate",{conditions:conditions(),ignition_x:15,ignition_y:10,steps:12});
-  renderGrid(d.grid,d.resources);
- }catch(e){alert("Could not reach backend. Is the server running?");}
- $("simBtn").textContent="RUN SIMULATION ↗";
-};
-function renderGrid(grid,resources){
- const map=$("map");map.innerHTML="";
- const unitSet=new Set(resources.map(r=>r.x+","+r.y));
- grid.forEach((row,y)=>row.forEach((v,x)=>{
-  const cell=document.createElement("div");cell.className="cell";
-  if(v===1)cell.classList.add("burning");if(v===2)cell.classList.add("burned");
-  if(unitSet.has(x+","+y))cell.classList.add("unit");
-  map.appendChild(cell);
- }));
- $("resources").innerHTML=resources.map(r=>`<div class="resource"><strong>${r.unit}</strong><small>Grid (${r.x}, ${r.y}) · ${r.purpose}</small></div>`).join("");
-}
+const format = {temp:v=>`${v}°C`,hum:v=>`${v}%`,wind:v=>`${v} km/h`,dry:v=>`${v}%`,veg:v=>`${v}%`};
+let latestRisk = null, latestSimulation = null, toastTimer;
+const riskHistory = [];
+function showToast(message){const t=$("toast");t.textContent=message;t.classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove("show"),2800);}
+sliders.forEach(id=>$(id).addEventListener("input",()=>{$(id+"V").textContent=format[id]($(id).value);document.querySelectorAll(".preset").forEach(b=>b.classList.remove("active"));}));
+const presets={dry:{temp:38,hum:18,wind:26,dry:88,veg:82},windy:{temp:31,hum:35,wind:65,dry:72,veg:70},mild:{temp:23,hum:68,wind:12,dry:30,veg:45}};
+document.querySelectorAll(".preset").forEach(btn=>btn.addEventListener("click",()=>{const p=presets[btn.dataset.preset];Object.entries(p).forEach(([k,v])=>{$(k).value=v;$(k+"V").textContent=format[k](v);});document.querySelectorAll(".preset").forEach(b=>b.classList.toggle("active",b===btn));showToast(`${btn.textContent} scenario loaded`);}));
+function conditions(){return{temperature_c:+$("temp").value,humidity_pct:+$("hum").value,wind_kmh:+$("wind").value,dryness:+$("dry").value/100,vegetation:+$("veg").value/100};}
+async function post(url,data){const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)});if(!r.ok){let msg=`Request failed (${r.status})`;try{const d=await r.json();msg=d.detail||msg;}catch{}throw new Error(msg);}return r.json();}
+function setBusy(button,busy,label){button.disabled=busy;button.dataset.original ||= button.innerHTML;button.innerHTML=busy?`${label} <span class="spinner">◌</span>`:button.dataset.original;}
+function riskColor(level){return level==="Extreme"?"#f0644e":level==="High"?"#f29a56":level==="Moderate"?"#e7c76c":"#55c99b";}
+$("riskBtn").addEventListener("click",async()=>{const b=$("riskBtn");setBusy(b,true,"ANALYSING");try{const d=await post("/api/risk",conditions());latestRisk={...d,conditions:conditions(),createdAt:new Date().toISOString()};riskHistory.unshift(latestRisk);riskHistory.splice(6);renderHistory();const color=riskColor(d.risk_level);$("score").textContent=Number(d.risk_score).toFixed(0);$("level").textContent=`${d.risk_level} risk`;$("riskSummary").textContent=`The scenario produced a ${d.risk_score}/100 index. The strongest weighted contributors are listed below.`;$("riskBadge").textContent=`${d.risk_level.toUpperCase()} · ${d.risk_score}/100`;$("riskBadge").style.color=color;$("riskBadge").style.background=`${color}18`;$("gauge").style.background=`conic-gradient(${color} ${d.risk_score*3.6}deg,#263a49 0deg)`;$("driversList").innerHTML=d.main_drivers.map((x,i)=>`<div class="driver-item"><span class="driver-num">0${i+1}</span><b>${escapeHtml(x)}</b></div>`).join("");showToast("Risk assessment complete");}catch(e){showToast(e.message);}finally{setBusy(b,false);}});
+$("simBtn").addEventListener("click",async()=>{const b=$("simBtn");setBusy(b,true,"SIMULATING");try{const c=conditions(),steps=+$("steps").value,ix=clampInt($("ignitionX").value,0,39),iy=clampInt($("ignitionY").value,0,23);$("ignitionX").value=ix;$("ignitionY").value=iy;const d=await post("/api/simulate",{conditions:c,ignition_x:ix,ignition_y:iy,steps});latestSimulation={...d,conditions:c,createdAt:new Date().toISOString()};renderGrid(d.grid,d.resources);renderSimulationMetrics(d.grid);$("mapState").textContent=`${d.steps} STEPS COMPLETE`;$ ("simNotice").textContent=`Simulation complete · ${d.steps} steps · ${countCells(d.grid,1)+countCells(d.grid,2)} affected cells in this illustrative grid.`;$("exportBtn").disabled=false;showToast("Spread scenario generated");}catch(e){showToast(e.message);}finally{setBusy(b,false);}});
+
+function clampInt(value,min,max){const n=Number.parseInt(value,10);return Number.isFinite(n)?Math.max(min,Math.min(max,n)):min;}
+function renderHistory(){const el=$("historyList");if(!riskHistory.length){el.innerHTML='<p class="empty">Run assessments to build a comparison history.</p>';return;}el.innerHTML=riskHistory.map((r,i)=>{const color=riskColor(r.risk_level);return `<div class="history-item"><span class="history-dot" style="background:${color}"></span><span>${new Date(r.createdAt).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}</span><b>${r.risk_level}</b><strong>${Number(r.risk_score).toFixed(0)}</strong><span class="history-bar"><i style="width:${r.risk_score}%;background:${color}"></i></span></div>`;}).join("");}
+function renderSimulationMetrics(grid){const burning=countCells(grid,1),burned=countCells(grid,2),total=grid.length*grid[0].length,affected=burning+burned;const coords=[];grid.forEach((row,y)=>row.forEach((v,x)=>{if(v)coords.push([x,y]);}));let footprint='—';if(coords.length){const xs=coords.map(p=>p[0]),ys=coords.map(p=>p[1]);footprint=`${Math.max(...xs)-Math.min(...xs)+1} × ${Math.max(...ys)-Math.min(...ys)+1}`;}$("simulationMetrics").innerHTML=`<div><small>CELLS BURNING</small><b>${burning}</b></div><div><small>CELLS BURNED</small><b>${burned}</b></div><div><small>GRID AFFECTED</small><b>${(affected/total*100).toFixed(1)}%</b></div><div><small>SPREAD FOOTPRINT</small><b>${footprint}</b></div>`;}
+$("compareBtn").addEventListener("click",async()=>{const b=$("compareBtn"),out=$("compareResult");setBusy(b,true,"COMPARING");try{const current=conditions(),baseline={temperature_c:25,humidity_pct:55,wind_kmh:12,dryness:.35,vegetation:.5};const [a,z]=await Promise.all([post("/api/risk",current),post("/api/risk",baseline)]);const delta=Number(a.risk_score)-Number(z.risk_score),direction=delta>0?"higher":delta<0?"lower":"the same";out.innerHTML=`<div class="compare-numbers"><div><small>CURRENT SCENARIO</small><b>${Number(a.risk_score).toFixed(1)}</b><em>${escapeHtml(a.risk_level)}</em></div><div><small>REFERENCE BASELINE</small><b>${Number(z.risk_score).toFixed(1)}</b><em>${escapeHtml(z.risk_level)}</em></div></div><p>Current conditions are <strong>${Math.abs(delta).toFixed(1)} points ${direction}</strong> than the illustrative baseline.</p><small>Baseline: 25°C · 55% humidity · 12 km/h wind · 35% dryness · 50% vegetation.</small>`;showToast("Scenario comparison ready");}catch(e){out.textContent=e.message;showToast(e.message);}finally{setBusy(b,false);}});
+function countCells(grid,v){return grid.reduce((n,row)=>n+row.filter(x=>x===v).length,0);}
+function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+function renderGrid(grid,resources){const map=$("map");map.classList.remove("empty-map");map.innerHTML="";const unitSet=new Set(resources.map(r=>`${r.x},${r.y}`));grid.forEach((row,y)=>row.forEach((v,x)=>{const cell=document.createElement("div");cell.className="cell";cell.title=`Cell ${x}, ${y}: ${v===1?"Active fire":v===2?"Burned":"Unburned"}`;if(v===1)cell.classList.add("burning");else if(v===2)cell.classList.add("burned");if(unitSet.has(`${x},${y}`))cell.classList.add("unit");map.appendChild(cell);}));$("resources").innerHTML=resources.length?resources.map((r,i)=>`<div class="resource-item"><b><span class="driver-num">0${i+1}</span> ${escapeHtml(r.unit)}</b><small>GRID (${r.x}, ${r.y})<br>${escapeHtml(r.purpose)}</small></div>`).join(""):'<div class="empty-state"><p>No staging suggestions returned for this scenario.</p></div>';}
+$("exportBtn").addEventListener("click",()=>{if(!latestSimulation)return;const report={application:"FireGuard AI",report_type:"Illustrative scenario export",generated_at:new Date().toISOString(),risk_assessment:latestRisk,simulation:latestSimulation,limitations:"Prototype heuristic and simplified deterministic grid model. Not a validated forecast or operational response plan."};const blob=new Blob([JSON.stringify(report,null,2)],{type:"application/json"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="fireguard-scenario-report.json";a.click();URL.revokeObjectURL(url);showToast("Scenario report exported");});
+fetch("/api/health").then(r=>{if(!r.ok)throw new Error();return r.json();}).then(()=>{$("apiStatus").textContent="API CONNECTED";}).catch(()=>{$("apiStatus").textContent="API UNAVAILABLE";$ ("apiStatus").style.color="#f29a56";});
